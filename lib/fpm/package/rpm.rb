@@ -302,6 +302,16 @@ class FPM::Package::RPM < FPM::Package
 
   # See FPM::Package#converted_from
   def converted_from(origin)
+    # These fields are written to a single line in the spec file, so only
+    # keep the first line (like #summary does with the description).
+    [:vendor, :url].each do |field|
+      value = send(field)
+      send("#{field}=", value.lines.first.to_s.strip) if value
+    end
+    if attributes[:rpm_summary]
+      attributes[:rpm_summary] = attributes[:rpm_summary].lines.first.to_s.strip
+    end
+
     if origin == FPM::Package::CPAN
       if !attributes[:rpm_old_perl_dependency_name?]
         fixed_deps = []
@@ -635,6 +645,21 @@ class FPM::Package::RPM < FPM::Package
     return attributes[:rpm_summary]
   end # def summary
 
+  # Escape text for use in a single-line spec field.
+  def rpm_escape(text)
+    text.gsub("%", "%%")
+  end # def rpm_escape
+
+  # Transform the description into text that is safe in a spec %description.
+  def rpm_description
+    # Escape macros so the description is never expanded.
+    text = rpm_escape(description)
+    # Indent lines starting with %, otherwise rpm treats them as a section.
+    text = text.gsub(/^(\s*)%/, '\1 %')
+    # rpm rejects blank lines in the description, so replace them with ' .'
+    text.gsub(/^\s*$/, " .")
+  end # def rpm_description
+
   def version
     if @version.kind_of?(String) and @version.include?("-")
       logger.warn("Package version '#{@version}' includes dashes, converting" \
@@ -686,5 +711,5 @@ class FPM::Package::RPM < FPM::Package
 
   public(:input, :output, :converted_from, :architecture, :to_s, :iteration,
          :payload_compression, :digest_algorithm, :prefix, :build_sub_dir,
-         :summary, :epoch, :version, :prefixed_path)
+         :summary, :rpm_escape, :rpm_description, :epoch, :version, :prefixed_path)
 end # class FPM::Package::RPM

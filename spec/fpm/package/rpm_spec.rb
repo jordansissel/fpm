@@ -180,40 +180,43 @@ describe FPM::Package::RPM do
     end
 
     context "metadata containing rpm macros" do
+      let(:target) { Stud::Temporary.pathname }
+      let(:rpm) { ::RPM::File.new(target) }
+      let(:spec_text) { subject.instance_eval { template("rpm.erb").result(binding) } }
+
       before :each do
-        @target = Stud::Temporary.pathname
         subject.name = "name"
         subject.version = "123"
         subject.architecture = "all"
-        subject.vendor = "vendor %{_bindir}"
-        subject.url = "http://example.com/%{_bindir}"
-        subject.description = "summary %{_bindir} %(echo summary)\n%(echo hello)\n%post\necho not a scriptlet"
-        @spec = subject.instance_eval { template("rpm.erb").result(binding) }
-        subject.output(@target)
-        @rpm = ::RPM::File.new(@target)
+        subject.vendor = "vendor %{_bindir}\nVendor: other"
+        subject.url = "http://example.com/%{_bindir}\nURL: other"
+        subject.attributes[:rpm_summary] = "summary %{_bindir} %(echo summary)\nRelease: 2"
+        subject.description = "description %{_bindir}\n%(echo hello)\n%post\necho not a scriptlet"
+        subject.converted_from(FPM::Package::Dir)
       end
 
       after :each do
-        subject.cleanup
-        File.delete(@target)
+        File.delete(target) if File.exist?(target)
       end
 
       it "should escape % in the generated spec" do
-        expect(@spec).to include("Summary: summary %%{_bindir} %%(echo summary)\n")
-        expect(@spec).to include("Vendor: vendor %%{_bindir}\n")
-        expect(@spec).to include("URL: http://example.com/%%{_bindir}\n")
-        expect(@spec).to include("\n %%(echo hello)\n %%post\n")
+        insist { spec_text }.include?("Summary: summary %%{_bindir} %%(echo summary)\n")
+        insist { spec_text }.include?("Vendor: vendor %%{_bindir}\n")
+        insist { spec_text }.include?("URL: http://example.com/%%{_bindir}\n")
+        insist { spec_text }.include?("\n %%(echo hello)\n %%post\n")
       end
 
       it "should keep the metadata as literal text" do
-        insist { @rpm.tags[:summary] } == "summary %{_bindir} %(echo summary)"
-        insist { @rpm.tags[:vendor] } == "vendor %{_bindir}"
-        insist { @rpm.tags[:url] } == "http://example.com/%{_bindir}"
-        expect(@rpm.tags[:description]).to include("%(echo hello)")
+        subject.output(target)
+        insist { rpm.tags[:summary] } == "summary %{_bindir} %(echo summary)"
+        insist { rpm.tags[:vendor] } == "vendor %{_bindir}"
+        insist { rpm.tags[:url] } == "http://example.com/%{_bindir}"
+        insist { rpm.tags[:description] }.include?("%(echo hello)")
       end
 
       it "should not add scriptlets from the description" do
-        expect(@rpm.tags[:postin]).to be_nil
+        subject.output(target)
+        insist { rpm.tags[:postin] }.nil?
       end
     end
     context "package attributes" do
