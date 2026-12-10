@@ -178,6 +178,47 @@ describe FPM::Package::RPM do
         end
       end
     end
+
+    context "metadata containing rpm macros" do
+      let(:target) { Stud::Temporary.pathname }
+      let(:rpm) { ::RPM::File.new(target) }
+      let(:spec_text) { subject.instance_eval { template("rpm.erb").result(binding) } }
+
+      before :each do
+        subject.name = "name"
+        subject.version = "123"
+        subject.architecture = "all"
+        subject.vendor = "vendor %{_bindir}\nVendor: other"
+        subject.url = "http://example.com/%{_bindir}\nURL: other"
+        subject.attributes[:rpm_summary] = "summary %{_bindir} %(echo summary)\nRelease: 2"
+        subject.description = "description %{_bindir}\n%(echo hello)\n%post\necho not a scriptlet"
+        subject.converted_from(FPM::Package::Dir)
+      end
+
+      after :each do
+        File.delete(target) if File.exist?(target)
+      end
+
+      it "should escape % in the generated spec" do
+        insist { spec_text }.include?("Summary: summary %%{_bindir} %%(echo summary)\n")
+        insist { spec_text }.include?("Vendor: vendor %%{_bindir}\n")
+        insist { spec_text }.include?("URL: http://example.com/%%{_bindir}\n")
+        insist { spec_text }.include?("\n %%(echo hello)\n %%post\n")
+      end
+
+      it "should keep the metadata as literal text" do
+        subject.output(target)
+        insist { rpm.tags[:summary] } == "summary %{_bindir} %(echo summary)"
+        insist { rpm.tags[:vendor] } == "vendor %{_bindir}"
+        insist { rpm.tags[:url] } == "http://example.com/%{_bindir}"
+        insist { rpm.tags[:description] }.include?("%(echo hello)")
+      end
+
+      it "should not add scriptlets from the description" do
+        subject.output(target)
+        insist { rpm.tags[:postin] }.nil?
+      end
+    end
     context "package attributes" do
       before :each do
         @target = Stud::Temporary.pathname
