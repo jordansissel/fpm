@@ -46,7 +46,7 @@ Epoch: <%= epoch %>
 <% end -%>
 Release: <%= iteration or 1 %><%= "%{?dist}" if attributes[:rpm_dist] %>
 <%# use the first line of the description as the summary -%>
-Summary: <%= summary %>
+Summary: <%= summary.gsub("\n", " ").gsub("%", "%%") %>
 <% if !attributes[:rpm_autoreqprov?] -%>
 AutoReqProv: no
 <% else -%>
@@ -72,10 +72,10 @@ Group: <%= category %>
   # modifying whitespace, it should be reasonably OK. -%>
 License: <%= license.gsub("\n", " ") %>
 <% if !vendor.nil? and !vendor.empty? -%>
-Vendor: <%= vendor %>
+Vendor: <%= vendor.gsub("\n", " ").gsub("%", "%%") %>
 <% end -%>
 <% if !url.nil? and !url.empty? -%>
-URL: <%= url %>
+URL: <%= url.gsub("\n", " ").gsub("%", "%%") %>
 <%else -%>
 URL: http://nourlgiven.example.com/
 <% end -%>
@@ -102,7 +102,7 @@ Obsoletes: <%= repl %>
 <%# rpm rejects descriptions with blank lines (even between content), so hack
     around it by replacing blank lines with ' .' -%>
 %description
-<%= description.gsub(/^\s*$/, " .") %>
+<%= description.gsub("%", "%%").gsub(/^(\s*)%%/, '\1 %%').gsub(/^\s*$/, " .") %>
 
 %prep
 # noop

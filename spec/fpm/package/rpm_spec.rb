@@ -178,6 +178,44 @@ describe FPM::Package::RPM do
         end
       end
     end
+
+    context "metadata containing rpm macros" do
+      before :each do
+        @target = Stud::Temporary.pathname
+        subject.name = "name"
+        subject.version = "123"
+        subject.architecture = "all"
+        subject.vendor = "vendor %{_bindir}"
+        subject.url = "http://example.com/%{_bindir}"
+        subject.description = "summary %{_bindir} %(echo summary)\n%(echo hello)\n%post\necho not a scriptlet"
+        @spec = subject.instance_eval { template("rpm.erb").result(binding) }
+        subject.output(@target)
+        @rpm = ::RPM::File.new(@target)
+      end
+
+      after :each do
+        subject.cleanup
+        File.delete(@target)
+      end
+
+      it "should escape % in the generated spec" do
+        expect(@spec).to include("Summary: summary %%{_bindir} %%(echo summary)\n")
+        expect(@spec).to include("Vendor: vendor %%{_bindir}\n")
+        expect(@spec).to include("URL: http://example.com/%%{_bindir}\n")
+        expect(@spec).to include("\n %%(echo hello)\n %%post\n")
+      end
+
+      it "should keep the metadata as literal text" do
+        insist { @rpm.tags[:summary] } == "summary %{_bindir} %(echo summary)"
+        insist { @rpm.tags[:vendor] } == "vendor %{_bindir}"
+        insist { @rpm.tags[:url] } == "http://example.com/%{_bindir}"
+        expect(@rpm.tags[:description]).to include("%(echo hello)")
+      end
+
+      it "should not add scriptlets from the description" do
+        expect(@rpm.tags[:postin]).to be_nil
+      end
+    end
     context "package attributes" do
       before :each do
         @target = Stud::Temporary.pathname
