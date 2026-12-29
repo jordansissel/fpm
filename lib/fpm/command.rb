@@ -639,6 +639,7 @@ class FPM::Command < Clamp::Command
       args = Shellwords.split(line)
       while args.any?
         arg = args.shift
+        option = nil
 
         # Lookup the Clamp option by its --flag-name or short  name like -f
         if arg =~ /^-/
@@ -646,7 +647,9 @@ class FPM::Command < Clamp::Command
           if single_letter = arg.match(/^(-[A-Za-z0-9])(.*)$/)
             option = self.class.find_option(single_letter.match(1))
             arg, remainder = single_letter.match(1), single_letter.match(2)
-            if option.flag?
+            if option.nil?
+              signal_usage_error(Clamp.message(:unrecognised_option, switch: arg))
+            elsif option.flag?
               # Flags aka switches take no arguments, so we push the rest of the 'arg' entry back onto the args list
 
               # For combined letter flags, like `-abc`, we want to consume the
@@ -664,6 +667,14 @@ class FPM::Command < Clamp::Command
             # Lookup the flag by its long --flag-name
             option = self.class.find_option(arg)
           end
+
+          if option.nil?
+            signal_usage_error(Clamp.message(:unrecognised_option, switch: arg))
+          end
+        else
+          # Positional arguments, including source=destination mappings
+          self.args << arg
+          next
         end
 
         # Extract the flag value, if any, from the remaining args list.

@@ -212,6 +212,40 @@ describe FPM::Command do
       end
     end
 
+    context "with positional arguments" do
+      before do
+        File.write(path, [
+          "--name file-value",
+          "first.txt=/usr/share/first.txt second.txt",
+        ].join($/))
+      end
+
+      it "should pass them through in order with option values" do
+        cmd = FPM::Command.new("fpm")
+        cmd.parse(["--fpm-options-file", path, "--name", "cli-value", "third.txt"])
+        insist { cmd.name } == "cli-value"
+        insist { cmd.args } == [
+          "first.txt=/usr/share/first.txt",
+          "second.txt",
+          "third.txt",
+        ]
+      end
+    end
+
+    context "with an unknown option" do
+      before do
+        File.write(path, [
+          "--definitely-unknown value",
+          "first.txt=/usr/share/first.txt",
+        ].join($/))
+      end
+
+      it "should reject it as an unknown option" do
+        cmd = FPM::Command.new("fpm")
+        insist { cmd.parse(["--fpm-options-file", path]) }.raises Clamp::UsageError
+      end
+    end
+
     context "when a file refers to itself" do
       subject { FPM::Command.new("fpm") }
 
